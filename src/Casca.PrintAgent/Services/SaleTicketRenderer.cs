@@ -66,6 +66,12 @@ public static class SaleTicketRenderer
             canvas.Gap(2f);
         }
 
+        if (ticket.IsDuplicate)
+        {
+            canvas.Centered("*** DUPLICADO ***", canvas.Bold);
+            canvas.Gap(2f);
+        }
+
         canvas.Row("Folio:", ticket.SaleNumber, canvas.Normal);
         canvas.Row("Fecha:", saleDate.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture), canvas.Normal);
         if (ticket.IsReprint)
@@ -147,10 +153,10 @@ public static class SaleTicketRenderer
         canvas.Gap(30f); // Espacio para que el corte no muerda el último renglón.
     }
 
-    private static string Money(decimal amount) =>
+    internal static string Money(decimal amount) =>
         "$" + amount.ToString("N2", CultureInfo.InvariantCulture);
 
-    private sealed class TicketCanvas : IDisposable
+    internal sealed class TicketCanvas : IDisposable
     {
         private readonly Graphics _g;
         private readonly StringFormat _format;

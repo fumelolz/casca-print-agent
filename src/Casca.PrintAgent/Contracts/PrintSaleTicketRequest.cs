@@ -36,7 +36,9 @@ public record PrintSaleTicketRequest(
     decimal? ChangeGiven = null,
     List<TicketPaymentRequest>? Payments = null,
     bool IsReprint = false,
-    int PaperWidthMm = 80
+    int PaperWidthMm = 80,
+    bool IsDuplicate = false,
+    bool OpenDrawer = false
 );
 
 public record TicketItemRequest(

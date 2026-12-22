@@ -71,34 +71,75 @@ public class PrinterService : IPrinterService
         }, cancellationToken);
     }
 
-    public Task<bool> PrintSaleTicketAsync(PrintSaleTicketRequest ticket, CancellationToken cancellationToken = default)
-    {
-        var installed = PrinterSettings.InstalledPrinters
-            .Cast<string>()
-            .Any(p => string.Equals(p, ticket.PrinterName, StringComparison.OrdinalIgnoreCase));
+    private static readonly byte[] CashDrawerPulse = [0x1B, 0x70, 0x00, 0x19, 0xFA];
 
-        if (!installed)
+    public Task<bool> OpenCashDrawerAsync(string printerName, CancellationToken cancellationToken = default)
+    {
+        if (!IsInstalled(printerName))
             return Task.FromResult(false);
 
         return Task.Run(() =>
         {
-            if (UsesTextOnlyDriver(ticket.PrinterName))
+            RawPrinter.SendBytes(printerName, CashDrawerPulse, "Cajón Casca");
+            return true;
+        }, cancellationToken);
+    }
+
+    public Task<bool> PrintSaleTicketAsync(PrintSaleTicketRequest ticket, CancellationToken cancellationToken = default) =>
+        PrintTicketAsync(
+            ticket.PrinterName,
+            ticket.PaperWidthMm,
+            ticket.OpenDrawer,
+            () => EscPosTicketEncoder.Build(ticket),
+            (graphics, width) => SaleTicketRenderer.Render(graphics, ticket, width),
+            cancellationToken);
+
+    public Task<bool> PrintReturnTicketAsync(PrintReturnTicketRequest ticket, CancellationToken cancellationToken = default) =>
+        PrintTicketAsync(
+            ticket.PrinterName,
+            ticket.PaperWidthMm,
+            ticket.OpenDrawer,
+            () => EscPosTicketEncoder.Build(ticket),
+            (graphics, width) => ReturnTicketRenderer.Render(graphics, ticket, width),
+            cancellationToken);
+
+    private Task<bool> PrintTicketAsync(
+        string printerName,
+        int paperWidthMm,
+        bool openDrawer,
+        Func<byte[]> encode,
+        Action<Graphics, float> render,
+        CancellationToken cancellationToken)
+    {
+        if (!IsInstalled(printerName))
+            return Task.FromResult(false);
+
+        return Task.Run(() =>
+        {
+            if (UsesTextOnlyDriver(printerName))
             {
-                RawPrinter.SendBytes(ticket.PrinterName, EscPosTicketEncoder.Build(ticket), "Ticket Casca");
+                var ticket = encode();
+                RawPrinter.SendBytes(
+                    printerName,
+                    openDrawer ? [.. CashDrawerPulse, .. ticket] : ticket,
+                    "Ticket Casca");
                 return true;
             }
 
+            if (openDrawer)
+                RawPrinter.SendBytes(printerName, CashDrawerPulse, "Cajón Casca");
+
             using var doc = new PrintDocument();
-            doc.PrinterSettings.PrinterName = ticket.PrinterName;
-            var paperWidth = SaleTicketRenderer.PaperWidthFor(ticket.PaperWidthMm);
-            doc.DefaultPageSettings.PaperSize = new PaperSize($"{ticket.PaperWidthMm}mm Receipt", (int)paperWidth, 2000);
+            doc.PrinterSettings.PrinterName = printerName;
+            var paperWidth = SaleTicketRenderer.PaperWidthFor(paperWidthMm);
+            doc.DefaultPageSettings.PaperSize = new PaperSize($"{paperWidthMm}mm Receipt", (int)paperWidth, 2000);
             doc.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
 
             doc.PrintPage += (_, e) =>
             {
                 if (e.Graphics is null) return;
 
-                SaleTicketRenderer.Render(e.Graphics, ticket, paperWidth);
+                render(e.Graphics, paperWidth);
                 e.HasMorePages = false;
             };
 
@@ -236,6 +277,11 @@ public class PrinterService : IPrinterService
             PortName: portName,
             HostAddress: hostAddress);
     }
+
+    private static bool IsInstalled(string printerName) =>
+        PrinterSettings.InstalledPrinters
+            .Cast<string>()
+            .Any(p => string.Equals(p, printerName, StringComparison.OrdinalIgnoreCase));
 
     private static bool UsesTextOnlyDriver(string printerName)
     {

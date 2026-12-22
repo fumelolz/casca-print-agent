@@ -12,10 +12,16 @@ public static class EscPosTicketEncoder
     private const int BottomMarginRows = 8;
     private const int BlackThreshold = 128;
 
-    public static byte[] Build(PrintSaleTicketRequest ticket)
+    public static byte[] Build(PrintSaleTicketRequest ticket) =>
+        Build(ticket.PaperWidthMm, (graphics, width) => SaleTicketRenderer.Render(graphics, ticket, width));
+
+    public static byte[] Build(PrintReturnTicketRequest ticket) =>
+        Build(ticket.PaperWidthMm, (graphics, width) => ReturnTicketRenderer.Render(graphics, ticket, width));
+
+    private static byte[] Build(int paperWidthMm, Action<Graphics, float> render)
     {
-        var dots = ticket.PaperWidthMm == 58 ? 384 : 576;
-        var paperWidth = SaleTicketRenderer.PaperWidthFor(ticket.PaperWidthMm);
+        var dots = paperWidthMm == 58 ? 384 : 576;
+        var paperWidth = SaleTicketRenderer.PaperWidthFor(paperWidthMm);
 
         using var bitmap = new Bitmap(dots, MaxHeightDots, PixelFormat.Format24bppRgb);
         bitmap.SetResolution(100f, 100f);
@@ -25,7 +31,7 @@ public static class EscPosTicketEncoder
             graphics.Clear(Color.White);
             var scale = dots / paperWidth;
             graphics.ScaleTransform(scale, scale);
-            SaleTicketRenderer.Render(graphics, ticket, paperWidth);
+            render(graphics, paperWidth);
         }
 
         var bytesPerRow = dots / 8;

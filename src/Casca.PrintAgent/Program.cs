@@ -90,6 +90,8 @@ internal static class Program
         app.MapGetPrinters();
         app.MapPrintTestPage();
         app.MapPrintSaleTicket();
+        app.MapPrintReturnTicket();
+        app.MapOpenCashDrawer();
         app.MapPrintProductLabel();
         app.MapGetPrinterStatus();
 
